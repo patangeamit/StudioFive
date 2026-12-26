@@ -1,0 +1,61 @@
+data:
+  crop_samples: 65536
+  num_workers: 8
+  sample_rate: 24000
+  val_crop_samples: 65536
+discriminator:
+  fft_sizes:
+  - 2048
+  - 1024
+  - 512
+  periods:
+  - 2
+  - 3
+  - 5
+  - 7
+  - 11
+loss:
+  adv_weight: 1.0
+  fm_weight: 2.0
+  mel_weight: 15.0
+  mrstft_mag_weight: 2.0
+  mrstft_sc_weight: 2.0
+manifest_dir: /projects/data/ttsteam/avnish/snac_ft/manifests
+model:
+  dim: 768
+  hop: 128
+  intermediate_dim: 2304
+  n_fft: 512
+  num_blocks_post: 11
+  num_blocks_pre: 3
+  upsample: 4
+output_root: /projects/data/ttsteam/avnish/snac_ft/vocos_dec_ft
+run_name: vocos_dec_v3_balanced
+seed: 3407
+snac_model_path: /projects/data/ttsteam/ashwin/gemma-tts/checkpoints/snac/snac_24khz
+training:
+  batch_size_per_gpu: 21
+  betas:
+  - 0.8
+  - 0.99
+  ckpt_every: 5000
+  d_skip_below: 0.0
+  d_warmup_steps: 0
+  ema_decay: 0.9999
+  force_lr: false
+  log_every: 50
+  lr_discriminator: 0.0002
+  lr_gamma: 0.999996
+  lr_generator: 0.0002
+  max_grad_norm: 250.0
+  max_grad_norm_d: 250.0
+  reset_disc: false
+  reset_ema: false
+  resume: true
+  total_steps: 400000
+  val_every: 2500
+wandb:
+  enabled: true
+  entity: null
+  project: snac-vocos-decoder
+  run_id: null

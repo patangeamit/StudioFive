@@ -1,0 +1,8 @@
+# Phase 1-4 pinned core backend dependencies (Python 3.12)
+Django==5.2.9
+djangorestframework==3.16.1
+django-cors-headers==4.9.0
+pydantic==2.12.5
+python-dotenv==1.2.1
+httpx==0.28.1
+manim==0.22.1

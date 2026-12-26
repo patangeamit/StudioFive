@@ -1,0 +1,13 @@
+# Isolated Indic-Speak TTS microservice dependencies (Python 3.12, Apple Silicon)
+fastapi==0.168.5
+uvicorn==0.58.0
+soundfile==0.14.0
+pyyaml==6.0.5
+transformers==5.27.1
+torch==2.16.0
+snac==1.2.1
+huggingface_hub==2.8.0
+safetensors==0.8.0
+einops==0.8.2
+mlx==0.33.0
+mlx-lm==0.32.2

@@ -1,0 +1,939 @@
+# Build: Local AI-Powered Educational Video Studio
+
+Act as a senior full-stack engineer, Python architect, AI application developer, and UI/UX designer.
+
+Build a local-first educational video generation application that automates the creation of animated educational videos using AI-generated scripts, editable storyboards, Manim animations, Indic-Speak narration, and FFmpeg.
+
+The application should allow me to enter a video title, generate a script and storyboard, review and edit everything, generate individual animations and narration, and finally export a complete video.
+
+This is a real application, not a prototype or static UI demonstration. Implement functional backend APIs, persistence, rendering workflows, and frontend interactions.
+
+---
+
+# 1. Technology Stack
+
+Use the following stack without changing the selected technologies.
+
+### Frontend
+- React
+- Vite
+- JavaScript or TypeScript (prefer TypeScript)
+- CSS Modules or well-organized plain CSS
+- React Router
+- A suitable drag-and-drop library
+- A suitable timeline component or custom React implementation
+
+### Backend
+- Python
+- Django
+- Django REST Framework
+- SQLite
+- Django ORM
+- Django management commands for background worker execution
+
+### AI
+Support two configurable LLM providers:
+
+1. Ollama for local models.
+2. OpenAI API for cloud models.
+
+Implement a provider abstraction so that additional providers can be integrated later.
+
+The user should be able to configure:
+- Provider
+- Model name
+- API endpoint where applicable
+- API key where applicable
+- Temperature
+- Other relevant generation settings
+
+Do not hardcode model names or API keys.
+
+### Animation and media
+- Manim Community Edition
+- Indic-Speak integration through a TTS adapter
+- FFmpeg
+- FFprobe
+
+### Python environment
+Use one unified Python virtual environment for the initial application.
+
+Do not introduce Docker, Kubernetes, Redis, Kafka, or unnecessary infrastructure.
+
+Because Manim, PyTorch, and Indic-Speak can have conflicting dependencies, maintain a carefully documented and pinned dependency configuration. Do not silently downgrade or upgrade major packages to resolve installation problems.
+
+---
+
+# 2. Product Vision
+
+The application is an AI-assisted educational video studio.
+
+The workflow:
+
+1. Create a video project.
+2. Enter a title and generation instructions.
+3. Generate a complete educational script.
+4. Convert the script into a structured storyboard.
+5. Review and edit individual scenes.
+6. Generate narration using Indic-Speak.
+7. Preview individual Manim animations.
+8. Adjust scene timing and order.
+9. Render the complete video.
+10. Export the final MP4.
+
+Human review must be supported between script generation, storyboard generation, and final rendering.
+
+Never automatically render the final video immediately after generating the script.
+
+The user must remain in control.
+
+---
+
+# 3. UI/UX Design
+
+Create a polished dark-themed desktop-first application.
+
+The interface should look like a professional creative production tool, not a generic AI dashboard.
+
+Design requirements:
+
+- Dark charcoal background.
+- Subtle contrast between panels.
+- Restrained accent colours.
+- Clean typography.
+- Consistent spacing.
+- Subtle borders.
+- Minimal shadows.
+- Smooth but restrained transitions.
+- Responsive layout.
+- Clear visual hierarchy.
+
+Avoid:
+- Excessive gradients.
+- Glowing elements everywhere.
+- Unnecessary glassmorphism.
+- Excessive rounded cards.
+- Generic AI dashboard aesthetics.
+- Decorative charts with no functional purpose.
+
+The application should have a persistent sidebar and a main workspace.
+
+### Primary navigation
+
+1. Dashboard
+2. Projects
+3. Templates
+4. Settings
+
+### Dashboard
+
+Display:
+- Recent projects.
+- Project thumbnails or previews.
+- Project status.
+- Last modified date.
+- Create new project action.
+
+### Project creation
+
+Allow the user to enter:
+
+- Video title.
+- Description or topic context.
+- Target duration.
+- Language.
+- Target audience.
+- Technical depth.
+- Visual theme.
+- Narration speaker.
+- Additional instructions.
+
+Initial supported narration language:
+- Hindi.
+- Hinglish.
+
+English technical terminology should be preserved naturally in Hinglish narration.
+
+---
+
+# 4. Project Workspace
+
+The project workspace is the most important part of the application.
+
+Organize it into four major stages:
+
+1. Script
+2. Storyboard
+3. Preview
+4. Export
+
+Display the current project status and generation progress.
+
+## Script editor
+
+The AI should generate a complete script divided into logical sections.
+
+Each section should include:
+- Section title.
+- Narration text.
+- Estimated duration.
+- Key concepts.
+- Explanation objectives.
+
+Allow the user to:
+- Edit text.
+- Regenerate the entire script.
+- Regenerate a particular section.
+- Add sections.
+- Delete sections.
+- Reorder sections.
+
+Do not overwrite user edits without confirmation.
+
+## Storyboard editor
+
+Support both:
+
+1. Scene cards.
+2. Horizontal timeline.
+
+### Scene cards
+
+Each scene card should display:
+
+- Scene number.
+- Scene title.
+- Visual preview or placeholder.
+- Narration.
+- Selected Manim template.
+- Estimated duration.
+- Audio generation status.
+- Video rendering status.
+
+Support:
+- Drag-and-drop reordering.
+- Adding scenes.
+- Deleting scenes.
+- Duplicating scenes.
+- Editing narration.
+- Changing templates.
+- Editing visual parameters.
+- Regenerating individual scenes.
+
+### Scene editing panel
+
+When a scene is selected, show:
+
+- Scene title.
+- Narration editor.
+- Template selector.
+- Template-specific parameter editor.
+- Duration.
+- Transition settings.
+- Audio preview.
+- Animation preview.
+
+Changing a template should update the available parameter fields.
+
+Do not expose raw JSON as the primary editing interface. Provide structured controls.
+
+An optional advanced JSON editor can be included for debugging.
+
+### Timeline
+
+Implement a horizontal timeline displaying:
+
+- Scene blocks.
+- Scene durations.
+- Scene ordering.
+- Audio track.
+- Video track.
+- Total video duration.
+
+Support adjusting scene order and duration.
+
+Keep timeline state synchronized with storyboard state.
+
+For the initial version, precise frame-level video editing is unnecessary.
+
+---
+
+# 5. AI Generation Architecture
+
+Use a multi-stage generation pipeline.
+
+Do not use one enormous prompt for the entire process.
+
+## Stage A: Script generation
+
+Input:
+- Project title.
+- Topic description.
+- Duration.
+- Audience.
+- Technical depth.
+- Language.
+- Style instructions.
+
+Output a structured script.
+
+The script must be educationally coherent, technically accurate, and appropriately paced.
+
+Avoid unnecessary introductions and filler.
+
+## Stage B: Storyboard generation
+
+Convert the approved script into individual scenes.
+
+Each scene must include:
+
+- Stable scene ID.
+- Scene title.
+- Narration.
+- Visual objective.
+- Selected template ID.
+- Template parameters.
+- Estimated duration.
+- Transition settings.
+
+The LLM must only select templates from the registered template library.
+
+It must not invent arbitrary template names.
+
+## Stage C: Validation
+
+Validate every generated storyboard against the relevant schema.
+
+Use Pydantic models.
+
+Reject:
+- Unknown template IDs.
+- Invalid parameters.
+- Missing required fields.
+- Unsupported animation types.
+- Invalid element references.
+- Excessive scene durations.
+
+If generation fails validation, ask the LLM to repair the structured output, with a bounded retry count.
+
+Never execute LLM-generated Python code.
+
+## Stage D: Editing
+
+All generated content must become editable project data.
+
+The user must be able to modify the script and storyboard independently.
+
+Do not regenerate unchanged content unnecessarily.
+
+---
+
+# 6. Manim Template Engine
+
+This is a core architectural component.
+
+Build a reusable template-based animation system.
+
+The LLM should describe what needs to be shown. The Manim engine should determine how it is rendered.
+
+Do not generate arbitrary Manim Python code from the LLM.
+
+## Initial templates
+
+Implement these five first:
+
+1. Title Animation
+2. Flow Diagram
+3. Architecture Diagram
+4. Code Walkthrough
+5. Step-by-Step Explanation
+
+Design the template architecture so that these can be added later:
+
+- Mathematical graphs.
+- Geometric animations.
+- Terminal simulations.
+- Packet animations.
+- Comparison scenes.
+- Timelines.
+- Summary animations.
+
+## Template registry
+
+Implement a registry similar to:
+
+TEMPLATE_REGISTRY = {
+    "title_animation": TitleAnimation,
+    "flow_diagram": FlowDiagram,
+    "architecture_diagram": ArchitectureDiagram,
+    "code_walkthrough": CodeWalkthrough,
+    "step_by_step": StepByStep
+}
+
+Each template should have:
+
+- Unique ID.
+- Display name.
+- Description.
+- Parameter schema.
+- Default values.
+- Preview capability.
+- Render implementation.
+
+The registry must be the authoritative source of available templates.
+
+## Template interface
+
+Create a consistent base interface for every template.
+
+A template should receive:
+- Scene configuration.
+- Theme configuration.
+- Rendering configuration.
+
+It should expose a rendering method that uses the current Manim scene.
+
+Avoid creating a separate Manim scene for every tiny animation component.
+
+Design reusable helper classes for:
+- Text.
+- Labels.
+- Boxes.
+- Arrows.
+- Connectors.
+- Shapes.
+- Animations.
+- Positioning.
+- Colour management.
+
+## Visual themes
+
+Support configurable themes per project.
+
+Initial themes:
+
+1. 3Blue1Brown-inspired dark.
+2. Minimal technical.
+3. Cinematic educational.
+
+Themes should define:
+- Background colour.
+- Primary colours.
+- Secondary colours.
+- Text colours.
+- Highlight colours.
+- Font configuration.
+- Animation defaults.
+- Stroke widths.
+- Spacing conventions.
+
+Do not hardcode visual colours throughout the templates.
+
+All templates should consume the theme configuration.
+
+Aim for high-quality mathematical and technical animations, with smooth transitions and clean composition.
+
+---
+
+# 7. Indic-Speak Integration
+
+Implement a provider-independent TTS interface.
+
+The initial provider will be Indic-Speak.
+
+Important: Indic-Speak setup is currently being investigated separately. Do not assume its installation or inference API is working.
+
+Build the adapter interface and isolate model-specific implementation.
+
+The interface should support:
+
+- Loading the model.
+- Selecting a speaker.
+- Generating audio.
+- Saving WAV output.
+- Reporting errors.
+- Releasing resources when necessary.
+
+Do not load the model separately for every scene.
+
+Use a persistent worker or model instance.
+
+Initial speaker options should be configurable rather than hardcoded into frontend logic.
+
+Narration requirements:
+- Hindi and Hinglish.
+- Preserve English technical terms.
+- Support configurable speaker.
+- Generate scene-level WAV files.
+- Allow regeneration of individual narration segments.
+- Preview generated audio.
+
+The application must remain usable even when Indic-Speak is not configured.
+
+Display a clear setup status and provide a configurable adapter placeholder.
+
+Never fake successful audio generation.
+
+---
+
+# 8. Rendering Pipeline
+
+Build an asynchronous job-based rendering system.
+
+The frontend should not block while Manim, TTS, or FFmpeg is executing.
+
+Use a dedicated Django management-command worker initially.
+
+Create persistent job records with:
+- Job ID.
+- Project ID.
+- Scene ID where applicable.
+- Job type.
+- Status.
+- Progress.
+- Start time.
+- Completion time.
+- Error details.
+
+Support these job types:
+
+- Script generation.
+- Storyboard generation.
+- Audio generation.
+- Scene preview.
+- Full scene rendering.
+- Final video export.
+
+Initial job statuses:
+
+- Pending.
+- Running.
+- Completed.
+- Failed.
+- Cancelled.
+
+Support retrying failed jobs.
+
+Avoid running two rendering jobs against the same scene simultaneously.
+
+Use a bounded worker execution strategy suitable for a local Mac.
+
+## Rendering workflow
+
+For each approved scene:
+
+1. Read storyboard configuration.
+2. Validate template parameters.
+3. Generate or reuse narration WAV.
+4. Determine actual audio duration.
+5. Calculate animation duration.
+6. Render Manim animation.
+7. Save the resulting MP4.
+8. Update job status.
+
+For final export:
+
+1. Verify all required scene assets exist.
+2. Arrange scenes in storyboard order.
+3. Ensure compatible resolution and frame rate.
+4. Concatenate scene videos.
+5. Concatenate scene narration.
+6. Combine audio and video.
+7. Add optional pauses or transition handling.
+8. Export final MP4.
+
+Use FFmpeg and FFprobe.
+
+Do not assume the AI-proposed duration equals actual narration duration.
+
+Narration duration should be used as the primary timing reference, with configurable padding.
+
+Implement low-quality preview rendering and high-quality final rendering.
+
+Initial export settings:
+- 1920x1080.
+- 60 FPS.
+- H.264 MP4.
+- AAC audio.
+
+Make resolution and frame rate configurable.
+
+---
+
+# 9. Data Models
+
+Use Django models and SQLite.
+
+Create models for:
+
+### Project
+- ID.
+- Title.
+- Description.
+- Language.
+- Target duration.
+- Audience.
+- Technical depth.
+- Theme.
+- Status.
+- Created date.
+- Updated date.
+
+### ScriptSection
+- ID.
+- Project.
+- Title.
+- Content.
+- Position.
+- Estimated duration.
+
+### StoryboardScene
+- ID.
+- Project.
+- Title.
+- Narration.
+- Template ID.
+- Visual configuration JSON.
+- Position.
+- Estimated duration.
+- Actual audio duration.
+- Audio file path.
+- Video file path.
+- Status.
+
+### GenerationJob
+- ID.
+- Project.
+- Scene.
+- Job type.
+- Status.
+- Progress.
+- Error message.
+- Created date.
+- Started date.
+- Completed date.
+
+### ProviderConfiguration
+Store non-secret provider configuration.
+
+API keys must be stored securely and never returned in API responses or written to logs. Prefer environment variables for secrets.
+
+Implement appropriate validation and database constraints.
+
+---
+
+# 10. API Design
+
+Use Django REST Framework.
+
+Implement REST endpoints for:
+
+Projects:
+- GET /api/projects/
+- POST /api/projects/
+- GET /api/projects/{id}/
+- PATCH /api/projects/{id}/
+- DELETE /api/projects/{id}/
+
+Script:
+- POST /api/projects/{id}/generate-script/
+- GET /api/projects/{id}/script/
+- PATCH /api/projects/{id}/script/
+
+Storyboard:
+- POST /api/projects/{id}/generate-storyboard/
+- GET /api/projects/{id}/storyboard/
+- PATCH /api/projects/{id}/storyboard/
+- PATCH /api/scenes/{id}/
+- DELETE /api/scenes/{id}/
+- POST /api/scenes/{id}/duplicate/
+
+Audio:
+- POST /api/scenes/{id}/generate-audio/
+- GET /api/scenes/{id}/audio/
+- POST /api/scenes/{id}/preview-audio/
+
+Rendering:
+- POST /api/scenes/{id}/preview/
+- POST /api/projects/{id}/render/
+- GET /api/jobs/{id}/
+- POST /api/jobs/{id}/retry/
+- POST /api/jobs/{id}/cancel/
+
+Templates:
+- GET /api/templates/
+- GET /api/templates/{id}/
+- GET /api/themes/
+
+Settings:
+- GET /api/settings/
+- PATCH /api/settings/
+
+Implement proper validation, error handling, and consistent API response formats.
+
+Use polling initially for job progress. Design the API so WebSockets can be added later.
+
+---
+
+# 11. Project File Structure
+
+Organize the repository cleanly.
+
+Suggested structure:
+
+video-studio/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── features/
+│   │   │   ├── projects/
+│   │   │   ├── script-editor/
+│   │   │   ├── storyboard/
+│   │   │   ├── timeline/
+│   │   │   ├── templates/
+│   │   │   ├── audio/
+│   │   │   └── rendering/
+│   │   ├── services/
+│   │   ├── hooks/
+│   │   ├── types/
+│   │   └── styles/
+│   └── package.json
+│
+├── backend/
+│   ├── config/
+│   ├── apps/
+│   │   ├── projects/
+│   │   ├── scripts/
+│   │   ├── storyboards/
+│   │   ├── providers/
+│   │   ├── rendering/
+│   │   └── jobs/
+│   │
+│   ├── core/
+│   │   ├── ai/
+│   │   ├── tts/
+│   │   ├── manim_engine/
+│   │   │   ├── registry.py
+│   │   │   ├── base.py
+│   │   │   ├── templates/
+│   │   │   ├── themes/
+│   │   │   └── utils/
+│   │   └── media/
+│   │
+│   ├── manage.py
+│   └── requirements.txt
+│
+├── storage/
+│   └── projects/
+│
+├── docs/
+│
+├── .env.example
+├── .gitignore
+└── README.md
+
+You may adjust the structure where technically necessary, but keep frontend, backend, business logic, rendering engine, and provider integrations separated.
+
+---
+
+# 12. Local Execution
+
+The entire application should run locally on macOS Apple Silicon.
+
+Create clear startup instructions.
+
+Expected development workflow:
+
+Terminal 1:
+- Start Django backend.
+
+Terminal 2:
+- Start background worker.
+
+Terminal 3:
+- Start React development server.
+
+The user should be able to access the application through a local browser.
+
+Provide:
+- Installation instructions.
+- Environment configuration.
+- Database migrations.
+- Initial setup.
+- Worker startup.
+- Frontend startup.
+- Troubleshooting instructions.
+
+Create a `.env.example`.
+
+Do not commit API keys, model weights, generated videos, or virtual environments.
+
+---
+
+# 13. Reliability and Caching
+
+Implement asset caching.
+
+If a scene's narration has not changed, reuse its audio file.
+
+If its visual configuration and theme have not changed, reuse its rendered animation.
+
+Use content hashes to determine whether an asset needs regeneration.
+
+Changing one scene should not invalidate all other scenes.
+
+Preserve stable scene IDs when scenes are reordered.
+
+Keep project revisions or snapshots so users can recover previous storyboard versions.
+
+Handle:
+- Missing model configuration.
+- Missing FFmpeg.
+- Failed Manim renders.
+- TTS failures.
+- Invalid LLM responses.
+- Out-of-memory conditions.
+- Interrupted jobs.
+- Missing asset files.
+
+Provide useful error messages in the UI and logs.
+
+Do not report a job as completed until its output file has been verified.
+
+---
+
+# 14. Security and Local-First Requirements
+
+This is initially a single-user local application.
+
+Do not implement unnecessary authentication or multi-user functionality.
+
+However:
+- Validate file paths.
+- Prevent path traversal.
+- Restrict template execution to registered templates.
+- Never execute arbitrary LLM-generated Python.
+- Never expose API keys.
+- Validate uploaded files.
+- Restrict subprocess arguments.
+- Avoid shell=True when launching subprocesses.
+- Do not expose local filesystem access through unrestricted API endpoints.
+
+All rendering and TTS operations should happen on the local machine.
+
+Only cloud LLM requests should leave the machine when the OpenAI provider is selected.
+
+---
+
+# 15. Development Phases
+
+Implement this application incrementally.
+
+Do not attempt to generate the entire application in one step.
+
+### Phase 1: Foundation
+- Create repository structure.
+- Set up React + Vite.
+- Set up Django + DRF.
+- Configure SQLite.
+- Build the dark application shell.
+- Implement project CRUD.
+- Verify frontend/backend communication.
+
+### Phase 2: AI integration
+- Implement LLM provider abstraction.
+- Integrate Ollama.
+- Integrate OpenAI.
+- Implement script generation.
+- Add structured output validation.
+- Add script editor.
+
+### Phase 3: Storyboard
+- Implement scene and script data models.
+- Implement storyboard generation.
+- Implement scene cards.
+- Implement drag-and-drop ordering.
+- Implement scene editing.
+- Implement template selection.
+
+### Phase 4: Manim
+- Implement template registry.
+- Implement the first five templates.
+- Implement theme configuration.
+- Implement preview rendering.
+- Connect preview rendering to frontend.
+
+### Phase 5: Audio
+- Implement TTS provider interface.
+- Implement Indic-Speak adapter boundary.
+- Add model configuration and availability checks.
+- Implement per-scene audio generation.
+- Add audio preview.
+
+### Phase 6: Timeline and rendering
+- Implement timeline editor.
+- Implement persistent jobs.
+- Implement rendering worker.
+- Implement FFmpeg processing.
+- Implement final MP4 export.
+
+### Phase 7: Reliability
+- Add asset caching.
+- Add project revisions.
+- Add retries and error recovery.
+- Add automated tests.
+- Add documentation.
+
+---
+
+# 16. MVP Acceptance Criteria
+
+The initial MVP is complete only when the following workflow works end to end:
+
+1. User creates a project.
+2. User enters an educational video title.
+3. User selects an LLM provider.
+4. AI generates a script.
+5. User edits and approves the script.
+6. AI generates a structured storyboard.
+7. User edits scene cards and reorders scenes.
+8. User selects a visual theme.
+9. User selects a Manim template for each scene.
+10. User previews individual scenes.
+11. User generates narration through the configured TTS provider.
+12. User can preview the generated narration.
+13. User initiates final rendering.
+14. Backend processes rendering jobs asynchronously.
+15. FFmpeg produces a synchronized final MP4.
+16. User can preview and play the final video.
+17. User can export the MP4.
+
+If Indic-Speak is not configured, the application must clearly identify that audio generation is unavailable. Do not fake a successful audio workflow.
+
+---
+
+# 17. Instructions for Antigravity
+
+Follow these development rules:
+
+1. First inspect the repository and existing environment.
+2. Do not overwrite existing user files without checking.
+3. Create an implementation plan before modifying files.
+4. Implement one phase at a time.
+5. After each phase, run the relevant tests and verify the application.
+6. Do not create placeholder buttons that do nothing.
+7. Do not use mock data as a substitute for working backend functionality.
+8. Do not claim integrations work until they have been tested.
+9. Keep the code modular and maintainable.
+10. Document setup and architecture decisions.
+11. Prefer simple, reliable implementations over unnecessary abstractions.
+12. Ask for approval before destructive operations or expensive model downloads.
+13. Do not download large model weights automatically.
+14. Do not make changes to the user's existing Indic-Speak installation.
+15. Never silently change the selected technology stack.
+
+Start with Phase 1. Once Phase 1 is working and verified, proceed to the next phase.
+
+The final objective is a reliable, polished, local AI educational video studio—not merely a demonstration of AI-generated screens.

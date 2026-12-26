@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# Database
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# Generated Media & Model Weights
+storage/projects/*
+!storage/projects/.gitkeep
+media/
+models/
+weights/
+*.mp4
+*.wav
+*.mov
+*.mkv
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/
+*.log

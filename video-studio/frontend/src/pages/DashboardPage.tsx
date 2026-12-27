@@ -3,11 +3,13 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Film, Plus } from "lucide-react";
 import { ProjectFormModal } from "../components/ProjectFormModal";
 import { StatusBadge } from "../components/StatusBadge";
+import { useStudioMode } from "../context/StudioModeContext";
 import { api, formatDuration, formatRelativeDate } from "../services/api";
 import type { HealthResponse, Project } from "../types/api";
 
 export function DashboardPage() {
   const navigate = useNavigate();
+  const { mode, is3D } = useStudioMode();
   const [projects, setProjects] = useState<Project[]>([]);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -15,14 +17,15 @@ export function DashboardPage() {
   const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
-    Promise.all([api.listProjects(), api.getHealth()])
+    setLoading(true);
+    Promise.all([api.listProjects({ engine: mode }), api.getHealth()])
       .then(([projList, healthRes]) => {
         setProjects(projList);
         setHealth(healthRes);
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [mode]);
 
   const recent = projects.slice(0, 6);
   const completedCount = projects.filter((p) => p.status === "completed").length;
@@ -33,14 +36,16 @@ export function DashboardPage() {
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Dashboard</h1>
+          <h1 className="page-title">{is3D ? "3D Voxel Dashboard" : "Dashboard"}</h1>
           <p className="page-subtitle">
-            Local educational video production workspace and recent projects.
+            {is3D
+              ? "Dark-canvas isometric voxel tech explainers (9:16 vertical or 16:9 widescreen)."
+              : "Local educational video production workspace and recent projects."}
           </p>
         </div>
         <button className="btn btn-primary" onClick={() => setCreateOpen(true)}>
           <Plus size={15} />
-          New Project
+          {is3D ? "New 3D Project" : "New Project"}
         </button>
       </header>
 
@@ -68,14 +73,22 @@ export function DashboardPage() {
             <div className="stat-meta">Pending or running</div>
           </div>
           <div className="stat-card">
-            <div className="stat-label">Media Engine</div>
+            <div className="stat-label">{is3D ? "3D Engine" : "Media Engine"}</div>
             <div className="stat-value" style={{ fontSize: 16, marginTop: 8 }}>
-              {health?.media_tools.ffmpeg.available ? "FFmpeg Ready" : "Check Tools"}
+              {is3D
+                ? health?.media_tools.three_voxel?.available
+                  ? "Voxel 3D Ready"
+                  : "Bundle Pending"
+                : health?.media_tools.ffmpeg.available
+                  ? "FFmpeg Ready"
+                  : "Check Tools"}
             </div>
             <div className="stat-meta">
-              {health?.media_tools.manim.available
-                ? "Manim installed"
-                : "Manim scheduled (Phase 4)"}
+              {is3D
+                ? "Three.js + headless Edge"
+                : health?.media_tools.manim.available
+                  ? "Manim installed"
+                  : "Manim missing"}
             </div>
           </div>
         </div>

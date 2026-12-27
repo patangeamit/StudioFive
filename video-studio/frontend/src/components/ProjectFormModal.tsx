@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
+import { useStudioMode } from "../context/StudioModeContext";
 import { api, ApiError } from "../services/api";
 import type {
   Project,
   ProjectInput,
   ProjectLanguage,
+  RenderEngine,
   TechnicalDepth,
   ThemeDefinition,
 } from "../types/api";
@@ -22,9 +24,12 @@ export function ProjectFormModal({
   onSaved,
   initial,
 }: ProjectFormModalProps) {
+  const { mode } = useStudioMode();
   const [themes, setThemes] = useState<ThemeDefinition[]>([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [renderEngine, setRenderEngine] = useState<RenderEngine>("2d");
+  const [aspectPreset, setAspectPreset] = useState<"16:9" | "9:16">("16:9");
   const [language, setLanguage] = useState<ProjectLanguage>("hinglish");
   const [durationMinutes, setDurationMinutes] = useState(5);
   const [audience, setAudience] = useState("Developers & learners");
@@ -39,12 +44,10 @@ export function ProjectFormModal({
 
   useEffect(() => {
     if (!open) return;
-    api
-      .listThemes()
-      .then((res) => setThemes(res.themes))
-      .catch(() => setThemes([]));
-
     if (initial) {
+      const eng = initial.render_engine || "2d";
+      setRenderEngine(eng);
+      setAspectPreset(initial.export_height > initial.export_width ? "9:16" : "16:9");
       setTitle(initial.title);
       setDescription(initial.description);
       setLanguage(initial.language);
@@ -56,19 +59,44 @@ export function ProjectFormModal({
       setSpeakerId(initial.speaker_id);
       setAdditionalInstructions(initial.additional_instructions);
     } else {
+      const eng: RenderEngine = mode;
+      setRenderEngine(eng);
+      setAspectPreset(eng === "3d" ? "9:16" : "16:9");
       setTitle("");
       setDescription("");
       setLanguage("hinglish");
-      setDurationMinutes(5);
+      setDurationMinutes(eng === "3d" ? 2 : 5);
       setAudience("Developers & learners");
       setTechnicalDepth("intermediate");
-      setThemeId("three_blue_one_brown_dark");
+      setThemeId(eng === "3d" ? "cyber_explainer_dark" : "three_blue_one_brown_dark");
       setTtsProviderId("indic_speak");
       setSpeakerId("");
       setAdditionalInstructions("");
     }
     setError(null);
-  }, [open, initial]);
+  }, [open, initial, mode]);
+
+  useEffect(() => {
+    if (!open) return;
+    api
+      .listThemes(renderEngine)
+      .then((res) => {
+        setThemes(res.themes);
+        if (res.themes.length > 0 && !res.themes.some((t) => t.id === themeId)) {
+          setThemeId(res.themes[0].id);
+        }
+      })
+      .catch(() => setThemes([]));
+  }, [open, renderEngine, themeId]);
+
+  useEffect(() => {
+    if (!open || submitting) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, submitting, onClose]);
 
   if (!open) return null;
 
@@ -81,9 +109,14 @@ export function ProjectFormModal({
     setSubmitting(true);
     setError(null);
 
+    const exportWidth = aspectPreset === "9:16" ? 1080 : 1920;
+    const exportHeight = aspectPreset === "9:16" ? 1920 : 1080;
+    const exportFps = renderEngine === "3d" ? 30 : 60;
+
     const payload: ProjectInput = {
       title: title.trim(),
       description: description.trim(),
+      render_engine: renderEngine,
       language,
       target_duration_seconds: Math.min(7200, Math.max(30, durationMinutes * 60)),
       audience: audience.trim(),
@@ -92,6 +125,9 @@ export function ProjectFormModal({
       tts_provider_id: ttsProviderId,
       speaker_id: speakerId.trim(),
       additional_instructions: additionalInstructions.trim(),
+      export_width: exportWidth,
+      export_height: exportHeight,
+      export_fps: exportFps,
     };
 
     try {
@@ -108,7 +144,14 @@ export function ProjectFormModal({
   }
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose();
+      }}
+    >
       <div className="modal">
         <div className="modal-header">
           <h2 className="modal-title">
@@ -159,6 +202,43 @@ export function ProjectFormModal({
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Key concepts, scope, and examples to cover..."
                 />
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="proj-engine">
+                  Rendering Engine
+                </label>
+                <select
+                  id="proj-engine"
+                  className="select"
+                  value={renderEngine}
+                  onChange={(e) => {
+                    const next = e.target.value as RenderEngine;
+                    setRenderEngine(next);
+                    setAspectPreset(next === "3d" ? "9:16" : "16:9");
+                    setThemeId(
+                      next === "3d" ? "cyber_explainer_dark" : "three_blue_one_brown_dark"
+                    );
+                  }}
+                >
+                  <option value="2d">2D Manim (Vector Diagrams)</option>
+                  <option value="3d">3D Voxel (Tech Explainers)</option>
+                </select>
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="proj-aspect">
+                  Aspect Ratio / Format
+                </label>
+                <select
+                  id="proj-aspect"
+                  className="select"
+                  value={aspectPreset}
+                  onChange={(e) => setAspectPreset(e.target.value as "16:9" | "9:16")}
+                >
+                  <option value="9:16">9:16 Vertical (1080×1920 Shorts/Reels)</option>
+                  <option value="16:9">16:9 Widescreen (1920×1080 YouTube)</option>
+                </select>
               </div>
 
               <div className="field">

@@ -27,9 +27,18 @@ class Project(models.Model):
         PREVIEW = "preview", "Preview"
         EXPORT = "export", "Export"
 
+    class RenderEngine(models.TextChoices):
+        ENGINE_2D = "2d", "2D Manim"
+        ENGINE_3D = "3d", "3D Voxel"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     title = models.CharField(max_length=240)
     description = models.TextField(blank=True, default="")
+    render_engine = models.CharField(
+        max_length=8,
+        choices=RenderEngine.choices,
+        default=RenderEngine.ENGINE_2D,
+    )
     language = models.CharField(
         max_length=16,
         choices=Language.choices,

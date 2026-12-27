@@ -13,6 +13,8 @@ from core.manim_engine.runner import render_scene_subprocess
 from core.media.audio import probe_audio_info
 from core.media.video import concat_scene_segments, normalize_and_mux_scene
 from core.paths import resolve_storage_path
+from core.three_engine.runner import render_three_scene_subprocess
+from core.three_engine.schemas import THREE_TEMPLATE_PARAM_MODELS
 from core.tts import SynthesisRequest, TTSUnavailableError, build_default_tts_registry
 from .audio_services import compute_audio_hash, resolve_tts_selection
 from .services import compute_scene_video_hash
@@ -59,7 +61,10 @@ def execute_final_export_job(job: GenerationJob) -> None:
     padding_seconds = max(0.0, min(3.0, float(payload.get("padding_seconds", 0.3))))
 
     if quality == "draft":
-        width, height, fps = 1280, 720, 30
+        if getattr(project, "render_engine", "2d") == "3d" and project.export_height > project.export_width:
+            width, height, fps = 720, 1280, 30
+        else:
+            width, height, fps = 1280, 720, 30
     else:
         width = int(payload.get("width") or project.export_width)
         height = int(payload.get("height") or project.export_height)
@@ -155,7 +160,11 @@ def execute_final_export_job(job: GenerationJob) -> None:
             audio_info = probe_audio_info(audio_path)
             target_duration = round(audio_info.duration_seconds + padding_seconds, 3)
 
-            # Step 3: Render Manim video sized to exact target_duration (cached by hash)
+            # Step 3: Render animation video sized to exact target_duration (cached by hash)
+            is_3d = (
+                getattr(project, "render_engine", "2d") == "3d"
+                or scene.template_id in THREE_TEMPLATE_PARAM_MODELS
+            )
             video_hash = compute_scene_video_hash(
                 template_id=scene.template_id,
                 visual_config=scene.visual_config,
@@ -164,6 +173,7 @@ def execute_final_export_job(job: GenerationJob) -> None:
                 width=width,
                 height=height,
                 fps=fps,
+                engine="3d" if is_3d else "2d",
             )
             raw_video_path = resolve_storage_path(
                 f"renders/{scene.id}_{video_hash}.mp4", project_id=str(project.id)
@@ -171,19 +181,34 @@ def execute_final_export_job(job: GenerationJob) -> None:
             if not (raw_video_path.exists() and raw_video_path.stat().st_size > 0):
                 scene.video_status = StoryboardScene.AssetStatus.GENERATING
                 scene.save(update_fields=["video_status", "updated_at"])
-                render_scene_subprocess(
-                    template_id=scene.template_id,
-                    visual_config=scene.visual_config,
-                    theme_id=project.theme_id,
-                    output_path=raw_video_path,
-                    duration_seconds=target_duration,
-                    width=width,
-                    height=height,
-                    fps=fps,
-                    quality=quality,
-                    timeout_seconds=420.0,
-                    is_cancelled=_is_cancelled,
-                )
+                if is_3d:
+                    render_three_scene_subprocess(
+                        template_id=scene.template_id,
+                        visual_config=scene.visual_config,
+                        theme_id=project.theme_id,
+                        output_path=raw_video_path,
+                        duration_seconds=target_duration,
+                        width=width,
+                        height=height,
+                        fps=fps,
+                        quality=quality,
+                        timeout_seconds=420.0,
+                        is_cancelled=_is_cancelled,
+                    )
+                else:
+                    render_scene_subprocess(
+                        template_id=scene.template_id,
+                        visual_config=scene.visual_config,
+                        theme_id=project.theme_id,
+                        output_path=raw_video_path,
+                        duration_seconds=target_duration,
+                        width=width,
+                        height=height,
+                        fps=fps,
+                        quality=quality,
+                        timeout_seconds=420.0,
+                        is_cancelled=_is_cancelled,
+                    )
 
             scene.video_file_path = str(raw_video_path.resolve().relative_to(storage_root))
             scene.video_hash = video_hash

@@ -362,3 +362,38 @@ class Phase3StoryboardTests(TestCase):
                     "events": [{"date": "2020", "label": "Only one"}],
                 },
             )
+
+    def test_three_d_voxel_template_defaults_and_validations(self):
+        from core.three_engine.registry import THREE_TEMPLATE_SPECS
+        from core.three_engine.runner import probe_three_renderer
+
+        self.assertEqual(len(THREE_TEMPLATE_SPECS), 12)
+        for tid, spec in THREE_TEMPLATE_SPECS.items():
+            self.assertTrue(spec.implemented)
+            self.assertEqual(spec.engine, "3d")
+            validated = validate_template_params(tid, spec.defaults)
+            self.assertIsInstance(validated, dict)
+
+        with self.assertRaises(ValueError):
+            validate_template_params(
+                "voxel_bot_swarm",
+                {"title": "बॉट हमला"},
+            )
+
+        with self.assertRaises(ValueError):
+            validate_template_params(
+                "voxel_server_rack",
+                {
+                    "title": "Bad Link",
+                    "nodes": [
+                        {"id": "a", "label": "Edge"},
+                        {"id": "b", "label": "API"},
+                    ],
+                    "links": [{"from_id": "a", "to_id": "missing"}],
+                },
+            )
+
+        # Ensure probe returns structured health object without throwing
+        status = probe_three_renderer()
+        self.assertEqual(status["name"], "three_voxel")
+        self.assertIn("bundle_ready", status)

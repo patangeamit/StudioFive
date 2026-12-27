@@ -736,6 +736,90 @@ export function TemplateParamsEditor({
     );
   }
 
+  if (templateId.startsWith("voxel_")) {
+    const scalarEntries = Object.entries(config).filter(
+      ([k, v]) =>
+        k !== "camera_motion" &&
+        (typeof v === "string" || typeof v === "number" || typeof v === "boolean")
+    );
+    const complexKeys = Object.entries(config)
+      .filter(([, v]) => v !== null && typeof v === "object")
+      .map(([k]) => k);
+
+    const prettyLabel = (key: string) =>
+      key
+        .replace(/_/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div className="form-grid">
+          {scalarEntries.map(([key, val]) => {
+            if (typeof val === "boolean") {
+              return (
+                <label
+                  key={key}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    fontSize: 12.5,
+                    color: "var(--text-secondary)",
+                    padding: "6px 10px",
+                    borderRadius: "var(--radius-md)",
+                    background: "var(--bg-input)",
+                    border: "1px solid var(--border-subtle)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={val}
+                    onChange={(e) => setField(key, e.target.checked)}
+                    style={{ accentColor: "var(--accent)" }}
+                  />
+                  {prettyLabel(key)}
+                </label>
+              );
+            }
+            if (typeof val === "number") {
+              return (
+                <div key={key} className="field">
+                  <label className="field-label">{prettyLabel(key)}</label>
+                  <input
+                    type="number"
+                    className="input mono"
+                    value={val}
+                    onChange={(e) => setField(key, Number(e.target.value) || 0)}
+                  />
+                </div>
+              );
+            }
+            return (
+              <div
+                key={key}
+                className={`field${key === "title" || key === "footer_note" || key === "verdict" || key === "caption" || key === "subtitle" ? " full" : ""}`}
+              >
+                <label className="field-label">{prettyLabel(key)}</label>
+                <input
+                  className="input"
+                  value={String(val)}
+                  onChange={(e) => setField(key, e.target.value)}
+                />
+              </div>
+            );
+          })}
+        </div>
+        {complexKeys.length > 0 && (
+          <div className="field-hint">
+            Nested lists/objects ({complexKeys.map((k) => prettyLabel(k)).join(", ")}) can be
+            customized in <strong>Advanced JSON</strong>.
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="field-hint">
       No structured editor registered for template <code className="mono">{templateId}</code>.

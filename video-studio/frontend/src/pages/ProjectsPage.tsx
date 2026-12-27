@@ -4,14 +4,17 @@ import { FolderKanban, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { ConfirmModal } from "../components/ConfirmModal";
 import { ProjectFormModal } from "../components/ProjectFormModal";
 import { StatusBadge } from "../components/StatusBadge";
+import { useStudioMode } from "../context/StudioModeContext";
 import { api, formatDuration, formatRelativeDate } from "../services/api";
 import type { Project } from "../types/api";
 
 export function ProjectsPage() {
   const navigate = useNavigate();
+  const { mode, is3D } = useStudioMode();
   const [projects, setProjects] = useState<Project[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [showAllEngines, setShowAllEngines] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,14 +26,18 @@ export function ProjectsPage() {
   const load = useCallback(() => {
     setLoading(true);
     api
-      .listProjects({ q: query.trim() || undefined, status: statusFilter || undefined })
+      .listProjects({
+        q: query.trim() || undefined,
+        status: statusFilter || undefined,
+        engine: showAllEngines ? undefined : mode,
+      })
       .then((list) => {
         setProjects(list);
         setError(null);
       })
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [query, statusFilter]);
+  }, [query, statusFilter, mode, showAllEngines]);
 
   useEffect(() => {
     const timer = window.setTimeout(load, 150);
@@ -109,6 +116,14 @@ export function ProjectsPage() {
             <option value="completed">Completed</option>
             <option value="failed">Failed</option>
           </select>
+
+          <button
+            type="button"
+            className={`btn btn-sm${showAllEngines ? " btn-primary" : ""}`}
+            onClick={() => setShowAllEngines((v) => !v)}
+          >
+            {showAllEngines ? "Showing 2D + 3D" : `Showing ${is3D ? "3D" : "2D"} only`}
+          </button>
         </div>
 
         {error && (

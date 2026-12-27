@@ -1,3 +1,4 @@
+export type RenderEngine = "2d" | "3d";
 export type ProjectLanguage = "hindi" | "hinglish";
 export type TechnicalDepth = "beginner" | "intermediate" | "advanced";
 export type ProjectStage = "script" | "storyboard" | "preview" | "export";
@@ -13,6 +14,7 @@ export interface Project {
   id: string;
   title: string;
   description: string;
+  render_engine: RenderEngine;
   language: ProjectLanguage;
   target_duration_seconds: number;
   audience: string;
@@ -36,6 +38,7 @@ export interface Project {
 export interface ProjectInput {
   title: string;
   description?: string;
+  render_engine?: RenderEngine;
   language?: ProjectLanguage;
   target_duration_seconds?: number;
   audience?: string;
@@ -94,6 +97,11 @@ export interface HealthResponse {
     ffmpeg: BinaryStatus;
     ffprobe: BinaryStatus;
     manim: BinaryStatus;
+    three_voxel?: BinaryStatus & {
+      browser_path?: string | null;
+      bundle_ready?: boolean;
+      playwright_installed?: boolean;
+    };
   };
   llm_providers: LLMProviderStatus[];
   tts_providers: TTSProviderStatus[];

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Film, Play, RefreshCw, Volume2 } from "lucide-react";
+import { ErrorBoundary } from "../../components/ErrorBoundary";
+import { CAMERA_MOTION_OPTIONS } from "../engine3d/mountScene";
+import type { CameraMotionPreset } from "../engine3d/types";
+import { VoxelCanvas } from "../engine3d/VoxelCanvas";
 import { api, ApiError, formatDuration } from "../../services/api";
 import type {
   GenerationJob,
@@ -29,6 +33,8 @@ export function PreviewStage({ project }: PreviewStageProps) {
   const [audioBust, setAudioBust] = useState<Record<string, string>>({});
   const [ttsRuntime, setTtsRuntime] = useState<TTSRuntimeStatus | null>(null);
   const [unloading, setUnloading] = useState(false);
+  const [previewViewMode, setPreviewViewMode] = useState<"mp4" | "live3d">("mp4");
+  const [savingCamera, setSavingCamera] = useState(false);
 
   const loadData = useCallback(async () => {
     try {
@@ -426,7 +432,7 @@ export function PreviewStage({ project }: PreviewStageProps) {
           </div>
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "340px minmax(0, 1fr)", gap: 16 }}>
+        <div className="split-layout">
           <div className="panel" style={{ alignSelf: "start" }}>
             <div className="panel-header">
               <span className="panel-title">Scenes ({scenes.length})</span>
@@ -548,7 +554,101 @@ export function PreviewStage({ project }: PreviewStageProps) {
                     </div>
                   )}
 
-                  {selectedScene.preview_video_path ? (
+                  {(project.render_engine === "3d" ||
+                    selectedScene.template_id.startsWith("voxel_")) && (
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        flexWrap: "wrap",
+                        gap: 10,
+                        padding: "9px 12px",
+                        borderRadius: "var(--radius-md)",
+                        background: "var(--bg-input)",
+                        border: "1px solid var(--border-subtle)",
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 220 }}>
+                        <label
+                          htmlFor="preview-camera-motion"
+                          style={{ fontSize: 12, color: "var(--text-secondary)", whiteSpace: "nowrap" }}
+                        >
+                          Camera Movement
+                        </label>
+                        <select
+                          id="preview-camera-motion"
+                          className="select"
+                          style={{ height: 30, fontSize: 12, paddingTop: 2, paddingBottom: 2 }}
+                          value={String(selectedScene.visual_config?.camera_motion || "orbit")}
+                          disabled={savingCamera}
+                          onChange={async (e) => {
+                            const nextMotion = e.target.value as CameraMotionPreset;
+                            setSavingCamera(true);
+                            try {
+                              const nextConfig = {
+                                ...(selectedScene.visual_config || {}),
+                                camera_motion: nextMotion,
+                              };
+                              const updated = await api.updateScene(selectedScene.id, {
+                                visual_config: nextConfig,
+                              });
+                              setScenes((prev) =>
+                                prev.map((s) => (s.id === updated.id ? updated : s))
+                              );
+                              setPreviewViewMode("live3d");
+                              setNotice({
+                                kind: "ok",
+                                text: `Camera movement set to "${nextMotion}". Click Re-render Video to bake into MP4.`,
+                              });
+                            } catch (err) {
+                              setNotice({
+                                kind: "err",
+                                text:
+                                  err instanceof ApiError
+                                    ? err.message
+                                    : "Failed to save camera movement.",
+                              });
+                            } finally {
+                              setSavingCamera(false);
+                            }
+                          }}
+                        >
+                          {CAMERA_MOTION_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {selectedScene.preview_video_path && (
+                        <div className="mode-switch" role="group" aria-label="Preview source">
+                          <button
+                            type="button"
+                            className={`mode-switch-btn${previewViewMode === "live3d" ? " active" : ""}`}
+                            onClick={() => setPreviewViewMode("live3d")}
+                          >
+                            Live 3D
+                          </button>
+                          <button
+                            type="button"
+                            className={`mode-switch-btn${previewViewMode === "mp4" ? " active" : ""}`}
+                            onClick={() => setPreviewViewMode("mp4")}
+                          >
+                            Rendered MP4
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {selectedScene.preview_video_path &&
+                  !(
+                    (project.render_engine === "3d" ||
+                      selectedScene.template_id.startsWith("voxel_")) &&
+                    previewViewMode === "live3d"
+                  ) ? (
                     <video
                       key={`${selectedScene.id}-${videoBust[selectedScene.id] ?? selectedScene.updated_at}`}
                       src={api.sceneMediaUrl(
@@ -559,13 +659,35 @@ export function PreviewStage({ project }: PreviewStageProps) {
                       controls
                       preload="metadata"
                       style={{
-                        width: "100%",
-                        aspectRatio: "16 / 9",
+                        width:
+                          project.render_engine === "3d" &&
+                          project.export_height > project.export_width
+                            ? "min(100%, 340px)"
+                            : "100%",
+                        alignSelf: "center",
+                        aspectRatio:
+                          project.export_height > project.export_width ? "9 / 16" : "16 / 9",
                         borderRadius: "var(--radius-md)",
                         background: "#000",
                         border: "1px solid var(--border-subtle)",
                       }}
                     />
+                  ) : project.render_engine === "3d" ||
+                    selectedScene.template_id.startsWith("voxel_") ? (
+                    <ErrorBoundary compact fallbackTitle="WebGL 3D preview encountered an error">
+                      <VoxelCanvas
+                        templateId={selectedScene.template_id}
+                        visualConfig={selectedScene.visual_config}
+                        themeId={project.theme_id}
+                        durationSeconds={selectedScene.estimated_duration_seconds}
+                        aspect={project.export_height > project.export_width ? "9:16" : "16:9"}
+                        cameraMotion={
+                          (selectedScene.visual_config?.camera_motion as
+                            | CameraMotionPreset
+                            | undefined) ?? "orbit"
+                        }
+                      />
+                    </ErrorBoundary>
                   ) : (
                     <div
                       style={{

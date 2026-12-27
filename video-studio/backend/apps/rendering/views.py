@@ -18,6 +18,9 @@ from core.manim_engine.runner import render_scene_subprocess
 from core.manim_engine.schemas import validate_template_params
 from core.manim_engine.themes.registry import THEME_REGISTRY, list_themes
 from core.paths import PathTraversalError, resolve_storage_path
+from core.three_engine.registry import get_three_template, list_three_templates
+from core.three_engine.runner import render_three_scene_subprocess
+from core.three_engine.themes import THREE_THEME_REGISTRY, list_three_themes
 from core.tts import SynthesisRequest, TTSUnavailableError, build_default_tts_registry
 from .audio_services import resolve_tts_selection
 
@@ -70,12 +73,17 @@ def _stream_file_with_range(request, file_path: Path, content_type: str):
 
 class TemplateListView(APIView):
     def get(self, request):
+        engine = (request.query_params.get("engine") or "").strip().lower()
+        if engine == "3d":
+            return Response({"templates": list_three_templates()})
+        if engine == "all":
+            return Response({"templates": list_templates() + list_three_templates()})
         return Response({"templates": list_templates()})
 
 
 class TemplateDetailView(APIView):
     def get(self, request, template_id: str):
-        template = get_template(template_id)
+        template = get_template(template_id) or get_three_template(template_id)
         if template is None:
             return Response(
                 {"error": {"status": 404, "message": f"Unknown template '{template_id}'."}},
@@ -86,27 +94,38 @@ class TemplateDetailView(APIView):
 
 class ThemeListView(APIView):
     def get(self, request):
+        engine = (request.query_params.get("engine") or "").strip().lower()
+        if engine == "3d":
+            return Response({"themes": list_three_themes()})
+        if engine == "all":
+            return Response({"themes": list_themes() + list_three_themes()})
         return Response({"themes": list_themes()})
 
 
 class TemplatePlaygroundPreviewView(APIView):
-    """Render a standalone Manim preview clip directly for any registered template."""
+    """Render a standalone preview clip directly for any registered 2D or 3D template."""
 
     def post(self, request, template_id: str):
         template = get_template(template_id)
+        is_3d = False
+        if template is None:
+            template = get_three_template(template_id)
+            is_3d = template is not None
         if template is None:
             return Response(
                 {"error": {"status": 404, "message": f"Unknown template '{template_id}'."}},
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        theme_id = str(request.data.get("theme_id") or "three_blue_one_brown_dark").strip()
-        if theme_id not in THEME_REGISTRY:
+        default_theme = "cyber_explainer_dark" if is_3d else "three_blue_one_brown_dark"
+        theme_id = str(request.data.get("theme_id") or default_theme).strip()
+        allowed_themes = THREE_THEME_REGISTRY if is_3d else THEME_REGISTRY
+        if theme_id not in allowed_themes:
             return Response(
                 {
                     "error": {
                         "status": 400,
-                        "message": f"Unknown theme '{theme_id}'. Choose one of: {', '.join(THEME_REGISTRY.keys())}.",
+                        "message": f"Unknown theme '{theme_id}'. Choose one of: {', '.join(allowed_themes.keys())}.",
                     }
                 },
                 status=status.HTTP_400_BAD_REQUEST,
@@ -129,26 +148,43 @@ class TemplatePlaygroundPreviewView(APIView):
         except (TypeError, ValueError):
             duration = 6.0
 
+        aspect = str(request.data.get("aspect") or ("9:16" if is_3d else "16:9"))
         t0 = time.monotonic()
         try:
             with tempfile.TemporaryDirectory(prefix="studio_tpl_preview_") as tmp_dir:
                 out_mp4 = Path(tmp_dir) / "preview.mp4"
-                render_scene_subprocess(
-                    template_id=template_id,
-                    visual_config=visual_config,
-                    theme_id=theme_id,
-                    output_path=out_mp4,
-                    duration_seconds=duration,
-                    width=854,
-                    height=480,
-                    fps=15,
-                    quality="preview",
-                    timeout_seconds=120.0,
-                )
+                if is_3d:
+                    w, h = (540, 960) if aspect == "9:16" else (960, 540)
+                    render_three_scene_subprocess(
+                        template_id=template_id,
+                        visual_config=visual_config,
+                        theme_id=theme_id,
+                        output_path=out_mp4,
+                        duration_seconds=duration,
+                        width=w,
+                        height=h,
+                        fps=24,
+                        quality="preview",
+                        timeout_seconds=180.0,
+                    )
+                else:
+                    render_scene_subprocess(
+                        template_id=template_id,
+                        visual_config=visual_config,
+                        theme_id=theme_id,
+                        output_path=out_mp4,
+                        duration_seconds=duration,
+                        width=854,
+                        height=480,
+                        fps=15,
+                        quality="preview",
+                        timeout_seconds=120.0,
+                    )
                 video_bytes = out_mp4.read_bytes()
         except Exception as exc:
+            engine_label = "3D voxel" if is_3d else "Manim"
             return Response(
-                {"error": {"status": 502, "message": f"Manim render failed: {exc}"}},
+                {"error": {"status": 502, "message": f"{engine_label} render failed: {exc}"}},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 

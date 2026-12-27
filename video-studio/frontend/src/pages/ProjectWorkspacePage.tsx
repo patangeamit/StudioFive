@@ -11,35 +11,11 @@ import { StoryboardEditor } from "../features/storyboard/StoryboardEditor";
 import { api, formatDuration } from "../services/api";
 import type { Project, ProjectStage } from "../types/api";
 
-const STAGES: { id: ProjectStage; label: string; phase: number; summary: string }[] = [
-  {
-    id: "script",
-    label: "Script",
-    phase: 2,
-    summary:
-      "AI script generation (Ollama / OpenAI), section editing, reordering, and human approval will live here in Phase 2.",
-  },
-  {
-    id: "storyboard",
-    label: "Storyboard",
-    phase: 3,
-    summary:
-      "Pydantic-validated scene generation, drag-and-drop scene cards, template selection, and structured visual parameter editing arrive in Phase 3.",
-  },
-  {
-    id: "preview",
-    label: "Preview",
-    phase: 4,
-    summary:
-      "Subprocess Manim template rendering (English-only visuals) and decoupled TTS narration preview (Hindi/Hinglish) arrive in Phases 4 and 5.",
-  },
-  {
-    id: "export",
-    label: "Export",
-    phase: 6,
-    summary:
-      "Synchronized horizontal timeline, persistent worker queue, FFmpeg format-checked re-encoding/concatenation, and final MP4 export arrive in Phase 6.",
-  },
+const STAGES: { id: ProjectStage; label: string }[] = [
+  { id: "script", label: "Script" },
+  { id: "storyboard", label: "Storyboard" },
+  { id: "preview", label: "Preview" },
+  { id: "export", label: "Export" },
 ];
 
 export function ProjectWorkspacePage() {
@@ -115,7 +91,7 @@ export function ProjectWorkspacePage() {
     <>
       <header className="page-header">
         <div style={{ minWidth: 0 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4, flexWrap: "wrap" }}>
             <Link
               to="/projects"
               style={{ color: "var(--text-muted)", display: "inline-flex", alignItems: "center" }}
@@ -127,6 +103,12 @@ export function ProjectWorkspacePage() {
               {project.title}
             </h1>
             <StatusBadge status={project.status} />
+            <span className={`badge ${project.render_engine === "3d" ? "badge-accent" : "badge-neutral"}`}>
+              {project.render_engine === "3d" ? "3D Voxel" : "2D Manim"}
+            </span>
+            <span className="badge badge-neutral mono">
+              {project.export_height > project.export_width ? "9:16" : "16:9"}
+            </span>
           </div>
           <p className="page-subtitle">
             {formatDuration(project.target_duration_seconds)} · {project.language} narration ·
@@ -166,12 +148,11 @@ export function ProjectWorkspacePage() {
         )}
 
         <div
+          className={project.current_stage === "script" ? "workspace-grid" : undefined}
           style={{
             display: "grid",
             gridTemplateColumns:
-              project.current_stage === "script"
-                ? "minmax(0, 1fr) 320px"
-                : "minmax(0, 1fr)",
+              project.current_stage === "script" ? undefined : "minmax(0, 1fr)",
             gap: 18,
             minWidth: 0,
           }}

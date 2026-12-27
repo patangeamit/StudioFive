@@ -395,9 +395,17 @@ TEMPLATE_PARAM_MODELS: dict[str, type[BaseModel]] = {
 
 def validate_template_params(template_id: str, params: dict) -> dict:
     if template_id not in TEMPLATE_PARAM_MODELS:
+        from core.three_engine.schemas import (
+            THREE_TEMPLATE_PARAM_MODELS,
+            validate_three_template_params,
+        )
+
+        if template_id in THREE_TEMPLATE_PARAM_MODELS:
+            return validate_three_template_params(template_id, params)
+        allowed = sorted(set(TEMPLATE_PARAM_MODELS.keys()) | set(THREE_TEMPLATE_PARAM_MODELS.keys()))
         raise ValueError(
             f"Unknown template_id '{template_id}'. "
-            f"Allowed templates: {', '.join(sorted(TEMPLATE_PARAM_MODELS.keys()))}."
+            f"Allowed templates: {', '.join(allowed)}."
         )
     if not isinstance(params, dict):
         raise ValueError("visual_config must be a JSON object.")

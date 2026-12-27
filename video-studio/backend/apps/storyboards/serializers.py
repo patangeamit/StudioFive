@@ -1,7 +1,12 @@
 from rest_framework import serializers
 from core.manim_engine.registry import TEMPLATE_SPECS
 from core.manim_engine.schemas import assert_no_devanagari, validate_template_params
+from core.three_engine.registry import THREE_TEMPLATE_SPECS
 from .models import StoryboardScene
+
+
+def _all_template_specs():
+    return {**TEMPLATE_SPECS, **THREE_TEMPLATE_SPECS}
 
 
 class StoryboardSceneSerializer(serializers.ModelSerializer):
@@ -58,9 +63,10 @@ class StoryboardSceneSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(str(exc)) from exc
 
     def validate_template_id(self, value: str) -> str:
-        if value not in TEMPLATE_SPECS:
+        specs = _all_template_specs()
+        if value not in specs:
             raise serializers.ValidationError(
-                f"Unknown template '{value}'. Allowed: {', '.join(sorted(TEMPLATE_SPECS.keys()))}."
+                f"Unknown template '{value}'. Allowed: {', '.join(sorted(specs.keys()))}."
             )
         return value
 
@@ -81,6 +87,7 @@ class StoryboardSceneSerializer(serializers.ModelSerializer):
         return {"type": ttype, "duration_seconds": round(dur, 2)}
 
     def validate(self, attrs):
+        specs = _all_template_specs()
         instance = self.instance
         template_id = attrs.get(
             "template_id", instance.template_id if instance else "title_animation"
@@ -89,7 +96,7 @@ class StoryboardSceneSerializer(serializers.ModelSerializer):
             "visual_config", instance.visual_config if instance else None
         )
         if visual_config is None:
-            visual_config = dict(TEMPLATE_SPECS[template_id].defaults)
+            visual_config = dict(specs[template_id].defaults)
 
         # If template changed without sending visual_config, load safe defaults for new template
         if (
@@ -98,7 +105,7 @@ class StoryboardSceneSerializer(serializers.ModelSerializer):
             and attrs["template_id"] != instance.template_id
             and "visual_config" not in attrs
         ):
-            visual_config = dict(TEMPLATE_SPECS[template_id].defaults)
+            visual_config = dict(specs[template_id].defaults)
 
         try:
             attrs["visual_config"] = validate_template_params(template_id, visual_config)

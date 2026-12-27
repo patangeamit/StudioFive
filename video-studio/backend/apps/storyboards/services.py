@@ -47,7 +47,9 @@ def execute_storyboard_generation_job(job: GenerationJob) -> None:
     else:
         config = get_active_llm_config()
 
-    system_prompt = build_storyboard_system_prompt()
+    system_prompt = build_storyboard_system_prompt(
+        engine=getattr(project, "render_engine", "2d") or "2d"
+    )
 
     if target_scene_id:
         target = StoryboardScene.objects.get(pk=target_scene_id, project=project)

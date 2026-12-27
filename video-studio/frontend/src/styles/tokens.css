@@ -35,8 +35,25 @@
   --radius-lg: 8px;
 
   --sidebar-width: 236px;
-  --topbar-height: 56px;
+  --topbar-height: 52px;
   --transition: 140ms ease;
+}
+
+:root[data-engine="3d"] {
+  --bg-app: #08090c;
+  --bg-sidebar: #0c0e13;
+  --bg-surface: #12151c;
+  --bg-elevated: #171b24;
+  --bg-hover: #1d222d;
+  --bg-input: #0a0c10;
+
+  --border-subtle: #1f2430;
+  --border-default: #29303f;
+  --border-strong: #394257;
+
+  --accent: #f472b6;
+  --accent-hover: #f9a8d4;
+  --accent-soft: rgba(244, 114, 182, 0.14);
 }
 
 *,

@@ -169,6 +169,14 @@ class Phase1BackendTests(TestCase):
         self.assertEqual(themes_resp.status_code, 200)
         self.assertEqual(len(themes_resp.json()["themes"]), 3)
 
+        t3d_resp = self.client.get("/api/templates/?engine=3d")
+        self.assertEqual(t3d_resp.status_code, 200)
+        self.assertEqual(len(t3d_resp.json()["templates"]), 12)
+
+        th3d_resp = self.client.get("/api/themes/?engine=3d")
+        self.assertEqual(th3d_resp.status_code, 200)
+        self.assertEqual(len(th3d_resp.json()["themes"]), 3)
+
     def test_path_traversal_protection(self):
         with override_settings(STUDIO_STORAGE_DIR=Path(self.temp_storage.name)):
             safe = resolve_storage_path("audio", "scene1.wav", project_id="proj-1")

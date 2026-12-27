@@ -9,10 +9,15 @@ from apps.jobs.models import GenerationJob
 from apps.storyboards.models import StoryboardScene
 from core.manim_engine.runner import render_scene_subprocess
 from core.paths import resolve_storage_path
+from core.three_engine.runner import render_three_scene_subprocess
+from core.three_engine.schemas import THREE_TEMPLATE_PARAM_MODELS
 
 PREVIEW_WIDTH = 854
 PREVIEW_HEIGHT = 480
 PREVIEW_FPS = 15
+
+PREVIEW_3D_PORTRAIT = (540, 960, 24)
+PREVIEW_3D_LANDSCAPE = (960, 540, 24)
 
 
 def compute_scene_video_hash(
@@ -24,9 +29,11 @@ def compute_scene_video_hash(
     width: int,
     height: int,
     fps: int,
+    engine: str = "2d",
 ) -> str:
     payload = json.dumps(
         {
+            "engine": engine,
             "template_id": template_id,
             "visual_config": visual_config,
             "theme_id": theme_id,
@@ -41,12 +48,24 @@ def compute_scene_video_hash(
 
 
 def execute_scene_preview_job(job: GenerationJob) -> None:
-    """Render a low-quality Manim preview MP4 for one StoryboardScene."""
+    """Render a low-quality preview MP4 for one StoryboardScene (2D Manim or 3D Voxel)."""
     if not job.scene_id:
         raise ValueError("SCENE_PREVIEW job is missing scene reference.")
 
     scene = StoryboardScene.objects.select_related("project").get(pk=job.scene_id)
     project = scene.project
+    is_3d = (
+        getattr(project, "render_engine", "2d") == "3d"
+        or scene.template_id in THREE_TEMPLATE_PARAM_MODELS
+    )
+
+    if is_3d:
+        portrait = project.export_height > project.export_width
+        width, height, fps = PREVIEW_3D_PORTRAIT if portrait else PREVIEW_3D_LANDSCAPE
+        engine = "3d"
+    else:
+        width, height, fps = PREVIEW_WIDTH, PREVIEW_HEIGHT, PREVIEW_FPS
+        engine = "2d"
 
     # Determine render duration (cap preview reasonably while preserving feel)
     target_duration = max(3.0, min(60.0, float(scene.estimated_duration_seconds)))
@@ -55,9 +74,10 @@ def execute_scene_preview_job(job: GenerationJob) -> None:
         visual_config=scene.visual_config,
         theme_id=project.theme_id,
         duration_seconds=target_duration,
-        width=PREVIEW_WIDTH,
-        height=PREVIEW_HEIGHT,
-        fps=PREVIEW_FPS,
+        width=width,
+        height=height,
+        fps=fps,
+        engine=engine,
     )
 
     rel_path = f"previews/{scene.id}_{render_hash}.mp4"
@@ -77,19 +97,34 @@ def execute_scene_preview_job(job: GenerationJob) -> None:
     try:
         # Reuse existing preview file when hash matches and file is intact
         if not (output_path.exists() and output_path.stat().st_size > 0):
-            render_scene_subprocess(
-                template_id=scene.template_id,
-                visual_config=scene.visual_config,
-                theme_id=project.theme_id,
-                output_path=output_path,
-                duration_seconds=target_duration,
-                width=PREVIEW_WIDTH,
-                height=PREVIEW_HEIGHT,
-                fps=PREVIEW_FPS,
-                quality="preview",
-                timeout_seconds=180.0,
-                is_cancelled=_is_cancelled,
-            )
+            if is_3d:
+                render_three_scene_subprocess(
+                    template_id=scene.template_id,
+                    visual_config=scene.visual_config,
+                    theme_id=project.theme_id,
+                    output_path=output_path,
+                    duration_seconds=target_duration,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    quality="preview",
+                    timeout_seconds=240.0,
+                    is_cancelled=_is_cancelled,
+                )
+            else:
+                render_scene_subprocess(
+                    template_id=scene.template_id,
+                    visual_config=scene.visual_config,
+                    theme_id=project.theme_id,
+                    output_path=output_path,
+                    duration_seconds=target_duration,
+                    width=width,
+                    height=height,
+                    fps=fps,
+                    quality="preview",
+                    timeout_seconds=180.0,
+                    is_cancelled=_is_cancelled,
+                )
             cache_hit = False
         else:
             cache_hit = True
@@ -125,12 +160,13 @@ def execute_scene_preview_job(job: GenerationJob) -> None:
     job.progress = 100
     job.result = {
         "scene_id": str(scene.id),
+        "engine": engine,
         "cache_hit": cache_hit,
         "preview_video_path": stored_rel,
         "size_bytes": output_path.stat().st_size,
-        "width": PREVIEW_WIDTH,
-        "height": PREVIEW_HEIGHT,
-        "fps": PREVIEW_FPS,
+        "width": width,
+        "height": height,
+        "fps": fps,
     }
     job.completed_at = timezone.now()
     job.save(update_fields=["status", "progress", "result", "completed_at"])

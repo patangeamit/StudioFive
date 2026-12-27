@@ -62,10 +62,11 @@ export const api = {
     return request<HealthResponse>("/api/health/");
   },
 
-  listProjects(params?: { q?: string; status?: string }): Promise<Project[]> {
+  listProjects(params?: { q?: string; status?: string; engine?: "2d" | "3d" }): Promise<Project[]> {
     const query = new URLSearchParams();
     if (params?.q) query.set("q", params.q);
     if (params?.status) query.set("status", params.status);
+    if (params?.engine) query.set("engine", params.engine);
     const qs = query.toString();
     return request<Project[]>(`/api/projects/${qs ? `?${qs}` : ""}`);
   },
@@ -94,12 +95,14 @@ export const api = {
     });
   },
 
-  listTemplates(): Promise<{ templates: TemplateSpec[] }> {
-    return request<{ templates: TemplateSpec[] }>("/api/templates/");
+  listTemplates(engine?: "2d" | "3d" | "all"): Promise<{ templates: TemplateSpec[] }> {
+    const qs = engine ? `?engine=${engine}` : "";
+    return request<{ templates: TemplateSpec[] }>(`/api/templates/${qs}`);
   },
 
-  listThemes(): Promise<{ themes: ThemeDefinition[] }> {
-    return request<{ themes: ThemeDefinition[] }>("/api/themes/");
+  listThemes(engine?: "2d" | "3d" | "all"): Promise<{ themes: ThemeDefinition[] }> {
+    const qs = engine ? `?engine=${engine}` : "";
+    return request<{ themes: ThemeDefinition[] }>(`/api/themes/${qs}`);
   },
 
   async previewTemplate(
@@ -108,6 +111,7 @@ export const api = {
       theme_id: string;
       visual_config: Record<string, unknown>;
       duration_seconds: number;
+      aspect?: "9:16" | "16:9";
     }
   ): Promise<{ blobUrl: string; elapsedSeconds: number }> {
     const response = await fetch(`/api/templates/${templateId}/preview/`, {

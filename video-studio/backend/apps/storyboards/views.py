@@ -18,6 +18,7 @@ from core.ai.storyboard_prompts import (
 from core.ai.validation import format_validation_error, validate_structured_json
 from core.manim_engine.registry import TEMPLATE_SPECS
 from core.manim_engine.schemas import GeneratedStoryboard, SingleSceneRegeneration
+from core.three_engine.registry import THREE_TEMPLATE_SPECS
 from .models import StoryboardScene
 from .serializers import StoryboardSceneSerializer
 from .services import reindex_project_scenes
@@ -100,9 +101,16 @@ class ProjectSceneCreateView(APIView):
             )
 
         data = dict(request.data)
-        template_id = data.get("template_id") or "title_animation"
-        if "visual_config" not in data and template_id in TEMPLATE_SPECS:
-            data["visual_config"] = copy.deepcopy(TEMPLATE_SPECS[template_id].defaults)
+        all_specs = {**TEMPLATE_SPECS, **THREE_TEMPLATE_SPECS}
+        default_tpl = (
+            "voxel_title_stage"
+            if getattr(project, "render_engine", "2d") == "3d"
+            else "title_animation"
+        )
+        template_id = data.get("template_id") or default_tpl
+        data["template_id"] = template_id
+        if "visual_config" not in data and template_id in all_specs:
+            data["visual_config"] = copy.deepcopy(all_specs[template_id].defaults)
         if "title" not in data:
             data["title"] = f"Scene {project.storyboard_scenes.count() + 1}"
         if "transition_config" not in data:
@@ -311,7 +319,9 @@ class ProjectManualStoryboardPromptView(APIView):
 
         scene_id = request.data.get("scene_id")
         instructions = str(request.data.get("instructions") or "").strip()
-        system_prompt = build_storyboard_system_prompt()
+        system_prompt = build_storyboard_system_prompt(
+            engine=getattr(project, "render_engine", "2d") or "2d"
+        )
 
         if scene_id:
             try:

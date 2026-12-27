@@ -26,6 +26,9 @@ class ProjectListCreateView(generics.ListCreateAPIView):
 
     def get_queryset(self):
         qs = _annotated_projects()
+        engine_filter = self.request.query_params.get("engine")
+        if engine_filter in {"2d", "3d"}:
+            qs = qs.filter(render_engine=engine_filter)
         status_filter = self.request.query_params.get("status")
         if status_filter:
             qs = qs.filter(status=status_filter)

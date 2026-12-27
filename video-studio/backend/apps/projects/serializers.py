@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from core.manim_engine.themes.registry import THEME_REGISTRY
+from core.three_engine.themes import THREE_THEME_REGISTRY
 from core.tts import build_default_tts_registry
 from .models import Project
 
@@ -15,6 +16,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "description",
+            "render_engine",
             "language",
             "target_duration_seconds",
             "audience",
@@ -51,9 +53,10 @@ class ProjectSerializer(serializers.ModelSerializer):
         return cleaned
 
     def validate_theme_id(self, value: str) -> str:
-        if value not in THEME_REGISTRY:
+        if value not in THEME_REGISTRY and value not in THREE_THEME_REGISTRY:
+            allowed = list(THEME_REGISTRY.keys()) + list(THREE_THEME_REGISTRY.keys())
             raise serializers.ValidationError(
-                f"Unknown theme '{value}'. Choose one of: {', '.join(THEME_REGISTRY.keys())}."
+                f"Unknown theme '{value}'. Choose one of: {', '.join(allowed)}."
             )
         return value
 

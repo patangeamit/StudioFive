@@ -22,6 +22,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { CAMERA_MOTION_OPTIONS } from "../engine3d/mountScene";
 import { api, ApiError, formatDuration } from "../../services/api";
 import type {
   GenerationJob,
@@ -96,7 +97,7 @@ export function StoryboardEditor({ project, onProjectUpdated }: StoryboardEditor
     setLoading(true);
     loadStoryboard();
     api
-      .listTemplates()
+      .listTemplates(project.render_engine === "3d" ? "3d" : "2d")
       .then((res) => setTemplates(res.templates))
       .catch(() => setTemplates([]));
     api
@@ -733,7 +734,9 @@ export function StoryboardEditor({ project, onProjectUpdated }: StoryboardEditor
 
                   <div className="form-grid">
                     <div className="field">
-                      <label className="field-label">Manim Template</label>
+                      <label className="field-label">
+                        {project.render_engine === "3d" ? "3D Voxel Template" : "Manim Template"}
+                      </label>
                       <select
                         className="select"
                         value={draft.template_id}
@@ -762,6 +765,30 @@ export function StoryboardEditor({ project, onProjectUpdated }: StoryboardEditor
                       />
                     </div>
                   </div>
+
+                  {(project.render_engine === "3d" || draft.template_id.startsWith("voxel_")) && (
+                    <div className="field">
+                      <label className="field-label">Camera Movement Preset</label>
+                      <select
+                        className="select"
+                        value={String(draft.visual_config?.camera_motion || "orbit")}
+                        onChange={(e) => {
+                          const nextConfig = {
+                            ...(draft.visual_config || {}),
+                            camera_motion: e.target.value,
+                          };
+                          patchDraft({ visual_config: nextConfig });
+                          setRawJsonDraft(JSON.stringify(nextConfig, null, 2));
+                        }}
+                      >
+                        {CAMERA_MOTION_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label} — {opt.description}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
 
                   <div className="form-grid">
                     <div className="field">

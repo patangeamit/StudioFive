@@ -1,16 +1,27 @@
-import { useEffect, useRef, useState } from "react";
-import { Film, Play, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Film, Play, RotateCcw, Search } from "lucide-react";
+import { ErrorBoundary } from "../components/ErrorBoundary";
+import { useStudioMode } from "../context/StudioModeContext";
+import { useToast } from "../context/ToastContext";
+import { CAMERA_MOTION_OPTIONS } from "../features/engine3d/mountScene";
+import type { CameraMotionPreset } from "../features/engine3d/types";
+import { VoxelCanvas } from "../features/engine3d/VoxelCanvas";
 import { TemplateParamsEditor } from "../features/storyboard/TemplateParamsEditor";
 import { api, ApiError } from "../services/api";
 import type { TemplateSpec, ThemeDefinition } from "../types/api";
 
 export function TemplatesPage() {
+  const { mode, is3D } = useStudioMode();
+  const { pushToast } = useToast();
   const [templates, setTemplates] = useState<TemplateSpec[]>([]);
   const [themes, setThemes] = useState<ThemeDefinition[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [selectedThemeId, setSelectedThemeId] = useState("three_blue_one_brown_dark");
   const [configDraft, setConfigDraft] = useState<Record<string, unknown>>({});
   const [durationSeconds, setDurationSeconds] = useState(6);
+  const [aspect, setAspect] = useState<"9:16" | "16:9">("9:16");
   const [showRawJson, setShowRawJson] = useState(false);
   const [rawJsonDraft, setRawJsonDraft] = useState("");
   const [rawJsonError, setRawJsonError] = useState<string | null>(null);
@@ -25,7 +36,17 @@ export function TemplatesPage() {
   const prevUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    Promise.all([api.listTemplates(), api.listThemes()])
+    setLoading(true);
+    setError(null);
+    setRenderError(null);
+    setPreviewUrl(null);
+    setElapsedSeconds(null);
+    setShowRawJson(false);
+    setSearchQuery("");
+    setCategoryFilter("");
+    setAspect(mode === "3d" ? "9:16" : "16:9");
+
+    Promise.all([api.listTemplates(mode), api.listThemes(mode)])
       .then(([tRes, thRes]) => {
         setTemplates(tRes.templates);
         setThemes(thRes.themes);
@@ -46,10 +67,29 @@ export function TemplatesPage() {
     return () => {
       if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
     };
-  }, []);
+  }, [mode]);
 
   const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
   const selectedTheme = themes.find((t) => t.id === selectedThemeId) ?? null;
+
+  const categories = useMemo(
+    () => Array.from(new Set(templates.map((t) => t.category))).sort(),
+    [templates]
+  );
+
+  const filteredTemplates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return templates.filter((t) => {
+      if (categoryFilter && t.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        t.display_name.toLowerCase().includes(q) ||
+        t.id.toLowerCase().includes(q) ||
+        t.description.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q)
+      );
+    });
+  }, [templates, searchQuery, categoryFilter]);
 
   function selectTemplate(tpl: TemplateSpec) {
     setSelectedTemplateId(tpl.id);
@@ -88,13 +128,17 @@ export function TemplatesPage() {
         theme_id: selectedThemeId,
         visual_config: configDraft,
         duration_seconds: durationSeconds,
+        aspect,
       });
       if (prevUrlRef.current) URL.revokeObjectURL(prevUrlRef.current);
       prevUrlRef.current = res.blobUrl;
       setPreviewUrl(res.blobUrl);
       setElapsedSeconds(res.elapsedSeconds);
+      pushToast(`Rendered ${selectedTemplate.display_name} in ${res.elapsedSeconds.toFixed(1)}s`, "ok");
     } catch (err) {
-      setRenderError(err instanceof ApiError ? err.message : "Failed to render template preview.");
+      const msg = err instanceof ApiError ? err.message : "Failed to render template preview.";
+      setRenderError(msg);
+      pushToast(msg, "err", 5000);
     } finally {
       setRendering(false);
     }
@@ -104,11 +148,33 @@ export function TemplatesPage() {
     <>
       <header className="page-header">
         <div>
-          <h1 className="page-title">Templates &amp; Themes</h1>
+          <h1 className="page-title">
+            {is3D ? "3D Voxel Templates & Palettes" : "Templates & Themes"}
+          </h1>
           <p className="page-subtitle">
-            Browse registered Manim templates (English on-screen text), tweak parameters, and render live previews.
+            {is3D
+              ? "Interactive Three.js voxel tech explainer scenes — orbit live, switch 9:16 / 16:9, and export MP4."
+              : "Browse registered Manim templates (English on-screen text), tweak parameters, and render live previews."}
           </p>
         </div>
+        {is3D && (
+          <div className="mode-switch" role="group" aria-label="Aspect ratio">
+            <button
+              type="button"
+              className={`mode-switch-btn${aspect === "9:16" ? " active" : ""}`}
+              onClick={() => setAspect("9:16")}
+            >
+              9:16 Vertical
+            </button>
+            <button
+              type="button"
+              className={`mode-switch-btn${aspect === "16:9" ? " active" : ""}`}
+              onClick={() => setAspect("16:9")}
+            >
+              16:9 Wide
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="page-content">
@@ -123,14 +189,56 @@ export function TemplatesPage() {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
             {/* Interactive Template Gallery + Live Preview Studio */}
-            <div style={{ display: "grid", gridTemplateColumns: "320px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+            <div className="split-layout">
               {/* Template list */}
               <div className="panel">
-                <div className="panel-header">
-                  <h2 className="panel-title">Templates ({templates.length})</h2>
+                <div className="panel-header" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <h2 className="panel-title">
+                      Templates ({filteredTemplates.length}/{templates.length})
+                    </h2>
+                  </div>
+                  <div style={{ position: "relative" }}>
+                    <Search
+                      size={13}
+                      style={{
+                        position: "absolute",
+                        left: 9,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        color: "var(--text-muted)",
+                      }}
+                    />
+                    <input
+                      className="input"
+                      style={{ paddingLeft: 28, height: 32, fontSize: 12 }}
+                      placeholder="Filter templates..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+                  {categories.length > 1 && (
+                    <select
+                      className="select"
+                      style={{ height: 30, fontSize: 12 }}
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                    >
+                      <option value="">All categories</option>
+                      {categories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
-                <div style={{ display: "flex", flexDirection: "column" }}>
-                  {templates.map((tpl) => {
+                <div style={{ display: "flex", flexDirection: "column", maxHeight: 620, overflowY: "auto" }}>
+                  {filteredTemplates.length === 0 ? (
+                    <div style={{ padding: 18, fontSize: 12.5, color: "var(--text-muted)", textAlign: "center" }}>
+                      No templates match your filter.
+                    </div>
+                  ) : filteredTemplates.map((tpl) => {
                     const active = tpl.id === selectedTemplateId;
                     return (
                       <button
@@ -179,7 +287,10 @@ export function TemplatesPage() {
                         {selectedTemplate?.display_name ?? "Template Preview"}
                       </h2>
                       <div className="mono" style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 2 }}>
-                        854×480 @ 15fps · {selectedTheme?.display_name ?? selectedThemeId}
+                        {is3D
+                          ? `${aspect === "9:16" ? "540×960" : "960×540"} @ 24fps WebGL`
+                          : "854×480 @ 15fps"}{" "}
+                        · {selectedTheme?.display_name ?? selectedThemeId}
                         {elapsedSeconds !== null ? ` · rendered in ${elapsedSeconds.toFixed(2)}s` : ""}
                       </div>
                     </div>
@@ -216,20 +327,44 @@ export function TemplatesPage() {
                     )}
 
                     {previewUrl ? (
-                      <video
-                        key={previewUrl}
-                        src={previewUrl}
-                        controls
-                        autoPlay
-                        loop
-                        style={{
-                          width: "100%",
-                          aspectRatio: "16 / 9",
-                          borderRadius: "var(--radius-md)",
-                          background: "#000",
-                          border: "1px solid var(--border-subtle)",
-                        }}
-                      />
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "center" }}>
+                        <video
+                          key={previewUrl}
+                          src={previewUrl}
+                          controls
+                          autoPlay
+                          loop
+                          style={{
+                            width: is3D && aspect === "9:16" ? "min(100%, 340px)" : "100%",
+                            aspectRatio: aspect === "9:16" ? "9 / 16" : "16 / 9",
+                            borderRadius: "var(--radius-md)",
+                            background: "#000",
+                            border: "1px solid var(--border-subtle)",
+                          }}
+                        />
+                        {is3D && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={() => setPreviewUrl(null)}
+                          >
+                            Back to Interactive 3D Viewport
+                          </button>
+                        )}
+                      </div>
+                    ) : is3D && selectedTemplate ? (
+                      <ErrorBoundary compact fallbackTitle="WebGL 3D preview encountered an error">
+                        <VoxelCanvas
+                          templateId={selectedTemplate.id}
+                          visualConfig={configDraft}
+                          themeId={selectedThemeId}
+                          durationSeconds={durationSeconds}
+                          aspect={aspect}
+                          cameraMotion={
+                            (configDraft.camera_motion as CameraMotionPreset | undefined) ?? "orbit"
+                          }
+                        />
+                      </ErrorBoundary>
                     ) : (
                       <div
                         style={{
@@ -299,6 +434,24 @@ export function TemplatesPage() {
                             }
                           />
                         </div>
+                        {is3D && (
+                          <div className="field full">
+                            <label className="field-label">Camera Movement</label>
+                            <select
+                              className="select"
+                              value={String(configDraft.camera_motion || "orbit")}
+                              onChange={(e) =>
+                                updateConfig({ ...configDraft, camera_motion: e.target.value })
+                              }
+                            >
+                              {CAMERA_MOTION_OPTIONS.map((opt) => (
+                                <option key={opt.id} value={opt.id}>
+                                  {opt.label} — {opt.description}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
 
                       {showRawJson ? (
